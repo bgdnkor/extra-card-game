@@ -1,0 +1,24 @@
+import {applySuitResonance} from './cards.js';
+import {drawCards,discardCards} from './deck.js';
+import {DIFFICULTIES,TURN_CAP,clamp} from './config.js';
+export function createGameState(seed=42,difficulty='tactician'){
+ const d=DIFFICULTIES[difficulty]||DIFFICULTIES.tactician;const p=makeSide('Sunwarden',50),o=makeSide('The Gloam',d.hp);
+ return {screen:'play',seed,difficulty,turn:1,player:p,opponent:o,playerMana:3,maxMana:3,playerDeck:p.pile.deck,playerHand:p.pile.hand,playerDiscard:p.pile.discard,opponentMana:3,opponentHand:o.pile.hand,opponentDeck:o.pile.deck,opponentDiscard:o.pile.discard,played:[],lastCards:[],chainSuit:null,chainCount:0,suitsThisTurn:[],eclipse:0,score:0,intent:null,modal:false,selected:0,hovered:-1,muted:true,stats:{damageDealt:0,damageBlocked:0,resonances:0,eclipses:0,cards:0,maxChain:0},floaters:[],events:[]};
+}
+function makeSide(name,hp){const pile={deck:[],discard:[],hand:[]};return {name,hp,maxHp:hp,shield:0,burn:0,pile};}
+export function applyDamage(target,amount,pierce=0){const raw=Math.max(0,amount),blocked=Math.min(target.shield,Math.max(0,raw-pierce));target.shield-=blocked;const dealt=Math.max(0,raw-blocked);target.hp=Math.max(0,target.hp-dealt);return {dealt,blocked};}
+export function playCard(state,index){if(state.screen!=='play'||state.modal)return false;const card=state.playerHand[index];if(!card||card.cost>state.playerMana)return false;state.playerMana-=card.cost;state.playerHand.splice(index,1);state.playerDiscard.push(card);state.played.unshift(card);state.stats.cards++;let bonus={damage:0,shield:0,burn:0,draw:0,mana:0,pierce:0};
+ if(state.chainSuit===card.suit){state.chainCount++;bonus=applySuitResonance(state,card.suit);}else{state.chainSuit=card.suit;state.chainCount=1;}
+ state.stats.maxChain=Math.max(state.stats.maxChain,state.chainCount);state.suitsThisTurn.push(card.suit);state.player.shield+=card.shield+bonus.shield;state.playerMana=clamp(state.playerMana+bonus.mana,0,state.maxMana);state.opponent.burn+=card.burn+bonus.burn;
+ const hit=applyDamage(state.opponent,card.damage+bonus.damage,bonus.pierce+(card.keyword==='Pierce'?card.damage:0));state.stats.damageDealt+=hit.dealt;state.score+=card.glory*100+hit.dealt*4+(card.shield+bonus.shield)*3;
+ if(card.keyword==='Weaken')state.opponent.nextWeak=2;if(card.keyword==='Cleanse')state.player.burn=0;if(card.keyword==='Mend')state.player.hp=clamp(state.player.hp+3,0,state.player.maxHp);if(card.keyword==='Reflect')state.player.reflect=2;
+ if(bonus.draw){const fresh=drawCards(state.playerDeck,state.playerDiscard,bonus.draw);state.playerHand.push(...fresh);}if(card.keyword==='Draw')state.playerHand.push(...drawCards(state.playerDeck,state.playerDiscard,1));if(card.keyword==='Surge')state.playerMana=clamp(state.playerMana+1,0,state.maxMana);
+ if(new Set(state.suitsThisTurn).size>=3&&!state.eclipseThisTurn){triggerSolsticeEclipse(state);}
+ state.lastCards=[card,state.lastCards[0]].filter(Boolean);state.selected=clamp(index,0,Math.max(0,state.playerHand.length-1));checkEnd(state);return true;
+}
+export function triggerSolsticeEclipse(state){state.eclipse++;state.eclipseThisTurn=true;state.stats.eclipses++;const hit=applyDamage(state.opponent,6,0);state.stats.damageDealt+=hit.dealt;state.player.shield+=4;state.score+=160;state.lastEclipse=true;}
+export function applyOpponentLine(state,cards){let damage=0,shield=0,burn=0;const weak=state.opponent.nextWeak||0;for(const card of cards){const actual={...card};if(weak)actual.damage=Math.max(0,actual.damage-weak);state.opponent.shield+=actual.shield;state.player.burn+=actual.burn;const res=applyDamage(state.player,actual.damage,actual.keyword==='Pierce'?actual.damage:0);damage+=res.dealt;state.stats.damageBlocked+=res.blocked;shield+=actual.shield;burn+=actual.burn;}state.opponent.nextWeak=0;state.opponentHand.splice(0,cards.length);state.opponentDiscard.push(...cards);return {damage,shield,burn,cards:cards.length};}
+export function resolveBurn(target){if(target.burn>0){const n=target.burn;target.hp=Math.max(0,target.hp-n);target.burn=Math.max(0,target.burn-1);return n;}return 0;}
+export function endPlayerTurn(state){if(state.screen!=='play')return false;resolveBurn(state.opponent);if(state.opponent.hp<=0){state.screen='victory';return true;}state.opponentTurn=true;return true;}
+export function beginPlayerTurn(state){state.turn++;state.eclipseThisTurn=false;state.suitsThisTurn=[];state.chainSuit=null;state.chainCount=0;state.maxMana=Math.min(10,3+state.turn-1);state.playerMana=state.maxMana;state.playerHand.push(...drawCards(state.playerDeck,state.playerDiscard,Math.max(0,5-state.playerHand.length)));resolveBurn(state.player);if(state.player.hp<=0)state.screen='defeat';if(state.turn>TURN_CAP)state.screen=state.player.hp>=state.opponent.hp?'victory':'defeat';}
+export function checkEnd(state){if(state.opponent.hp<=0)state.screen='victory';if(state.player.hp<=0)state.screen='defeat';}

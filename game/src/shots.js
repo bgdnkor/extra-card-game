@@ -1,0 +1,10 @@
+import {createGameState} from './rules.js';
+import {createPile,guaranteeOpeningPlays} from './deck.js';
+import {createCardCatalog} from './cards.js';
+const featured=name=>{const c=createCardCatalog().find(card=>card.name===name);return {...c,id:`shot-${name.toLowerCase().replaceAll(' ','-')}`};};
+export function createScreenshotState(kind='play',seed=42){const defeat=kind==='defeat',actualSeed=seed+(defeat?37:0),s=createGameState(actualSeed,'tactician');const p=guaranteeOpeningPlays(createPile(actualSeed,5)),o=createPile(actualSeed+91,5);s.playerDeck=p.deck;s.playerDiscard=p.discard;s.playerHand=p.hand;s.player.pile=p;s.opponentDeck=o.deck;s.opponentDiscard=o.discard;s.opponentHand=o.hand;s.opponent.pile=o;s.player.hp=36;s.player.shield=7;s.opponent.hp=31;s.opponent.shield=3;s.turn=kind==='play'?3:kind==='victory'?6:kind==='defeat'?5:4;s.maxMana=5;s.playerMana=3;s.score=1240;s.stats.damageDealt=21;s.stats.damageBlocked=8;s.stats.resonances=2;s.stats.eclipses=1;s.stats.cards=5;s.stats.maxChain=3;s.suitsThisTurn=['Solar','Ember'];s.chainSuit='Ember';s.eclipse=1;
+ if(kind==='play'){s.playerHand=[featured('Sunlance'),featured('Cinderfox'),featured('Pearlguard'),featured('Skydart'),featured('Ashen Comet')];s.playerDeck.length=14;s.playerDiscard.length=5;s.player.hp=36;s.player.shield=7;s.opponent.hp=31;s.lastCards=[featured('Daybreak'),featured('Moonwell')];s.intent={damage:20,shield:11,burn:2,mana:5,queued:3,counter:'Break the suit chain'};s.hovered=1;s.selected=1;s.modal=false;}
+ if(kind==='victory'){s.screen='victory';s.score=2840;s.player.hp=24;s.opponent.hp=0;s.stats.damageDealt=56;s.stats.damageBlocked=24;s.stats.resonances=6;s.stats.eclipses=2;s.stats.cards=14;s.stats.maxChain=4;}
+ else if(kind==='defeat'){s.screen='defeat';s.score=1190;s.player.hp=0;s.opponent.hp=17;s.stats.damageDealt=33;s.stats.damageBlocked=14;s.stats.resonances=3;s.stats.eclipses=1;s.stats.cards=10;s.stats.maxChain=2;}
+ else s.screen=kind==='title'?'title':'play';return s;}
+export function readShotQuery(){const q=new URLSearchParams(location.search),shot=q.get('shot');return shot?{shot,seed:Number(q.get('seed')||42)}:null;}
